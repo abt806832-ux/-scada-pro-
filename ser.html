@@ -1,0 +1,1385 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>SCADA Pro</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#0a0e1a;--bg2:#111827;--card:#1a2236;--card2:#1e2a40;
+  --ac:#00d4ff;--ac2:#0099cc;--glow:rgba(0,212,255,0.25);
+  --green:#00e676;--gdark:#00b248;--red:#ff1744;
+  --org:#ff9100;--yel:#ffd600;--pur:#7c4dff;
+  --t1:#e8f0fe;--t2:#8899bb;--t3:#4a5568;
+  --bdr:rgba(0,212,255,0.15);--bdr2:rgba(255,255,255,0.05);
+  --sh:0 8px 32px rgba(0,0,0,0.5);--r:16px;--rs:10px;
+  --font:'Segoe UI',Tahoma,Arial,sans-serif
+}
+html,body{height:100%;overflow:hidden}
+body{font-family:var(--font);background:var(--bg);color:var(--t1);font-size:14px;line-height:1.5;overscroll-behavior:none;transition:filter 1.5s ease}
+body.dimmed{filter:brightness(0.01)}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:var(--ac2);border-radius:4px}
+
+/* DIM OVERLAY */
+#dim-overlay{
+  position:fixed;inset:0;background:#000;opacity:0;
+  pointer-events:none;z-index:9995;transition:opacity 2s ease;
+}
+#dim-overlay.on{opacity:0.99;pointer-events:all}
+
+/* SCREENSAVER */
+#ss{
+  position:fixed;inset:0;z-index:9996;
+  display:none;flex-direction:column;
+  align-items:center;justify-content:center;
+  background:transparent;
+  cursor:pointer;touch-action:manipulation;
+}
+#ss.on{display:flex}
+.ss-gear{font-size:54px;animation:spin 8s linear infinite;opacity:0.15}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ss-marquee-wrap{
+  width:100%;overflow:hidden;margin-top:20px;
+}
+.ss-marquee{
+  display:inline-block;white-space:nowrap;
+  color:rgba(0,212,255,0.4);font-size:15px;font-weight:800;letter-spacing:3px;
+  animation:marquee 7s linear infinite;
+}
+@keyframes marquee{
+  0%{transform:translateX(110vw)}
+  100%{transform:translateX(-110vw)}
+}
+.ss-sub{color:rgba(0,230,118,0.25);font-size:11px;margin-top:12px;letter-spacing:1px}
+
+/* WL BAR */
+#wl-bar{position:fixed;top:0;left:0;right:0;height:28px;z-index:9990;display:flex;align-items:center;justify-content:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.5px}
+#wl-bar.ok{background:linear-gradient(90deg,rgba(0,230,118,.18),rgba(0,212,255,.08));border-bottom:1px solid rgba(0,230,118,.3);color:var(--green)}
+#wl-bar.warn{background:rgba(255,145,0,.1);border-bottom:1px solid rgba(255,145,0,.3);color:var(--org)}
+#wl-bar.hide{display:none}
+.wldot{width:8px;height:8px;border-radius:50%;background:currentColor;animation:dp 1.5s infinite}
+@keyframes dp{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.6)}}
+
+/* TOAST */
+#tc{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:92%}
+.toast{padding:11px 18px;border-radius:12px;font-size:13px;font-weight:600;text-align:center;width:100%;animation:tIn .3s ease,tOut .3s ease 2.5s forwards;pointer-events:none}
+.toast.ok{background:rgba(0,230,118,.08);border:1px solid rgba(0,230,118,.5);color:var(--green)}
+.toast.err{background:rgba(255,23,68,.08);border:1px solid rgba(255,23,68,.5);color:var(--red)}
+.toast.warn{background:rgba(255,145,0,.08);border:1px solid rgba(255,145,0,.5);color:var(--org)}
+.toast.def{background:var(--card);border:1px solid var(--bdr);color:var(--t1)}
+@keyframes tIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+@keyframes tOut{from{opacity:1}to{opacity:0}}
+
+/* SCREENS */
+.screen{position:fixed;inset:0;display:none;flex-direction:column;background:var(--bg);z-index:10;overflow:hidden}
+.screen.active{display:flex}
+.has-bar{padding-top:28px}
+
+/* CONN BANNER */
+#cb-banner{display:none;background:var(--red);color:#fff;text-align:center;padding:7px;font-size:12px;font-weight:700;flex-shrink:0;animation:blk .8s infinite}
+#cb-banner.on{display:block}
+@keyframes blk{0%,100%{opacity:1}50%{opacity:.6}}
+
+/* MODAL */
+.mov{position:fixed;inset:0;background:rgba(0,0,0,.85);backdrop-filter:blur(6px);z-index:5000;display:none;align-items:center;justify-content:center;padding:20px}
+.mov.on{display:flex}
+.mbox{background:var(--card);border:1px solid var(--bdr);border-radius:var(--r);padding:24px 20px;width:100%;max-width:420px;box-shadow:var(--sh),0 0 40px var(--glow);animation:mIn .3s cubic-bezier(.34,1.56,.64,1)}
+@keyframes mIn{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:scale(1)}}
+.mtitle{font-size:17px;font-weight:700;color:var(--ac);margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.mbtns{display:flex;gap:10px;margin-top:18px}.mbtns button{flex:1}
+
+/* BUTTONS */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:11px 16px;border-radius:var(--rs);border:none;font-family:var(--font);font-size:14px;font-weight:600;cursor:pointer;transition:all .2s;min-height:44px;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.btn:active{transform:scale(.95)}
+.btn-p{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#0a0e1a}
+.btn-d{background:linear-gradient(135deg,var(--red),#b71c1c);color:#fff}
+.btn-s{background:linear-gradient(135deg,var(--green),var(--gdark));color:#0a0e1a}
+.btn-o{background:transparent;border:1px solid var(--bdr);color:var(--t2)}
+.btn-g{background:var(--card2);color:var(--t1);border:1px solid var(--bdr2)}
+.btn-sm{padding:7px 12px;font-size:12px;min-height:36px;border-radius:8px}
+.btn-mini{padding:6px 8px;font-size:11px;min-height:32px;border-radius:8px;flex:1}
+.bico{width:40px;height:40px;padding:0;background:var(--card2);border:1px solid var(--bdr2);border-radius:10px;color:var(--t1);font-size:18px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:all .2s;touch-action:manipulation}
+.bico:active{background:var(--ac);color:#000}
+
+/* INPUTS */
+.ifield{width:100%;background:var(--bg);border:1px solid var(--bdr);border-radius:var(--rs);color:var(--t1);font-family:var(--font);font-size:14px;padding:12px 14px;transition:border-color .2s;outline:none;min-height:44px}
+.ifield:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--glow)}
+.ifield::placeholder{color:var(--t3)}
+.ig{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.ilbl{font-size:11px;color:var(--t2);font-weight:700;text-transform:uppercase;letter-spacing:1px}
+.ierr{font-size:11px;color:var(--red);margin-top:4px;display:none}.ierr.on{display:block}
+
+/* TOGGLE */
+.tg{position:relative;width:50px;height:26px;background:var(--bg);border:1px solid var(--bdr);border-radius:13px;cursor:pointer;transition:all .3s;flex-shrink:0;touch-action:manipulation}
+.tg::after{content:'';position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:50%;background:var(--t3);transition:all .3s}
+.tg.on{background:var(--green);border-color:var(--green)}
+.tg.on::after{right:auto;left:3px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+[dir="ltr"] .tg::after{left:3px;right:auto}
+[dir="ltr"] .tg.on::after{left:auto;right:3px}
+
+/* NAVBAR */
+.nb{display:flex;align-items:center;background:var(--bg2);border-bottom:1px solid var(--bdr2);padding:0 14px;height:56px;flex-shrink:0}
+.nb-t{flex:1;text-align:center;font-size:15px;font-weight:700}
+.nbico{width:40px;height:40px;display:flex;align-items:center;justify-content:center;background:var(--card);border-radius:10px;font-size:18px;cursor:pointer;border:1px solid var(--bdr2);transition:all .2s;flex-shrink:0}
+.nbico:active{background:var(--ac)}
+
+/* BOTTOM NAV */
+.bnav{display:flex;background:var(--bg2);border-top:1px solid var(--bdr2);height:62px;flex-shrink:0}
+.ni{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;color:var(--t3);font-size:10px;font-weight:700;border-top:2px solid transparent;touch-action:manipulation;-webkit-user-select:none;user-select:none;transition:all .2s}
+.ni.on{color:var(--ac);border-top-color:var(--ac)}
+.ni .ic{font-size:20px;transition:transform .2s}
+.ni.on .ic{transform:translateY(-2px)}
+
+/* CONTENT */
+.cnt{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
+.page{display:none;padding:14px}.page.on{display:block}
+
+/* BADGES */
+.bdg{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700}
+.bg{background:rgba(0,230,118,.1);color:var(--green);border:1px solid rgba(0,230,118,.3)}
+.br{background:rgba(255,23,68,.1);color:var(--red);border:1px solid rgba(255,23,68,.3)}
+.bdot{width:7px;height:7px;border-radius:50%;background:currentColor;animation:dp 1.5s infinite}
+
+/* MIXER CARD */
+.mxc{background:var(--card);border:1px solid var(--bdr);border-radius:var(--r);padding:16px;margin-bottom:14px;position:relative;overflow:hidden;box-shadow:var(--sh);transition:border-color .3s}
+.mxc.run{border-color:rgba(0,230,118,.4)}
+.mxc.run::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--green),transparent);animation:scan 2s linear infinite}
+@keyframes scan{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.mxico{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700}
+.m1c{background:rgba(0,212,255,.15);color:var(--ac)}
+.m2c{background:rgba(124,77,255,.15);color:var(--pur)}
+.m3c{background:rgba(255,145,0,.15);color:var(--org)}
+
+/* DUAL INPUT */
+.di-section{background:var(--bg);border:1px solid var(--bdr2);border-radius:12px;padding:12px;margin-bottom:10px}
+.di-sec-title{font-size:10px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px}
+.di-row{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.di-lbl{font-size:11px;color:var(--t2);font-weight:600;flex-shrink:0;width:60px}
+.di-btn{
+  width:42px;height:42px;border-radius:9px;border:1px solid var(--bdr);
+  background:var(--card2);color:var(--t1);font-size:22px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:all .15s;user-select:none;touch-action:manipulation;flex-shrink:0;
+}
+.di-btn:active,.di-btn.pr{background:var(--ac);color:#000;transform:scale(.9);border-color:var(--ac)}
+.di-input{
+  flex:1;background:var(--card2);border:1px solid var(--bdr);border-radius:8px;
+  color:var(--t1);font-size:16px;font-weight:800;padding:6px 4px;
+  text-align:center;outline:none;min-height:42px;font-family:var(--font);
+  transition:border-color .2s;-moz-appearance:textfield;
+}
+.di-input::-webkit-outer-spin-button,.di-input::-webkit-inner-spin-button{-webkit-appearance:none}
+.di-input:focus{border-color:var(--ac);background:rgba(0,212,255,.05)}
+.di-unit{font-size:10px;color:var(--t3);min-width:32px;text-align:center;flex-shrink:0;font-weight:600}
+.di-err{font-size:11px;color:var(--red);margin-top:3px;display:none;padding:4px 8px;background:rgba(255,23,68,.08);border-radius:6px}
+.di-err.on{display:block}
+
+/* READINGS + MANUAL CONTROL */
+.readings-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px}
+.reading-cell{background:var(--bg);border:1px solid var(--bdr2);border-radius:8px;padding:8px;text-align:center}
+.reading-lbl{font-size:9px;color:var(--t3);text-transform:uppercase;margin-bottom:3px;font-weight:600}
+.reading-val{font-size:16px;font-weight:800}
+.reading-unit{font-size:9px;color:var(--t3);font-weight:600}
+.manual-box{margin-top:6px;display:flex;gap:4px}
+.manual-btn-on{background:rgba(0,230,118,.12);border:1px solid rgba(0,230,118,.35);color:var(--green)}
+.manual-btn-off{background:rgba(255,23,68,.12);border:1px solid rgba(255,23,68,.35);color:var(--red)}
+.manual-btn-active{box-shadow:0 0 0 2px rgba(255,255,255,.08) inset,0 0 12px rgba(0,212,255,.25)}
+
+/* PROGRESS */
+.pw{margin-bottom:4px}
+.plbl{display:flex;justify-content:space-between;font-size:11px;color:var(--t3);margin-bottom:4px}
+.pb{height:6px;background:var(--bg);border-radius:3px;overflow:hidden}
+.pf{height:100%;border-radius:3px;transition:width .5s}
+
+/* CHART */
+.chb{background:var(--card);border:1px solid var(--bdr);border-radius:var(--r);padding:14px;margin-bottom:14px}
+.ch-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px;flex-wrap:wrap}
+.ch-title-txt{font-size:13px;font-weight:700;color:var(--t1)}
+.ch-live-time{
+  font-size:12px;color:#fff;font-weight:700;background:rgba(0,212,255,.14);
+  border:1px solid rgba(0,212,255,.35);padding:4px 10px;border-radius:8px;white-space:nowrap
+}
+.ch-legend{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.ch-legend-item{
+  display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;
+  background:rgba(255,255,255,.03);padding:4px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.06)
+}
+.ch-legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+canvas{display:block;border-radius:8px;border:1px solid rgba(255,255,255,.04);background:#0a0e1a}
+
+/* STATS */
+.sg2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.sc2{background:var(--card);border:1px solid var(--bdr);border-radius:var(--rs);padding:14px 12px;text-align:center}
+.sv2{font-size:22px;font-weight:800;margin-bottom:2px}
+.sl2{font-size:10px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.8px}
+
+/* SETTINGS */
+.sec{margin-bottom:18px}
+.sect{font-size:11px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:1.5px;padding:0 4px;margin-bottom:8px}
+.si{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--bdr2);border-radius:12px;padding:14px 16px;margin-bottom:6px;cursor:pointer;transition:border-color .2s;gap:12px}
+.si:active{border-color:var(--ac)}
+.sil{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
+.siico{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.sin{font-size:14px;font-weight:600}
+.sid{font-size:11px;color:var(--t3);margin-top:2px}
+.sir{color:var(--t3);font-size:12px;display:flex;align-items:center;gap:6px;flex-shrink:0}
+select.styled{background:var(--bg);border:1px solid var(--bdr);color:var(--t1);padding:5px 10px;border-radius:8px;font-size:12px;font-family:var(--font);outline:none;cursor:pointer}
+.path-preview{
+  margin-top:8px;background:var(--bg);border:1px solid var(--bdr2);border-radius:10px;padding:10px;
+  font-size:11px;color:var(--ac);word-break:break-all
+}
+
+/* WL CARD */
+.wlc{border-radius:var(--r);padding:14px;margin-bottom:14px;display:flex;align-items:center;gap:14px;transition:all .3s}
+.wlc.ok{background:linear-gradient(135deg,rgba(0,230,118,.08),rgba(0,212,255,.05));border:1px solid rgba(0,230,118,.25)}
+.wlc.off{background:rgba(255,255,255,.02);border:1px solid var(--bdr2)}
+.wlt{font-size:14px;font-weight:700;margin-bottom:3px}
+.wld{font-size:11px;color:var(--t2);line-height:1.5}
+
+/* CONN */
+.cdot{width:10px;height:10px;border-radius:50%;background:var(--t3);flex-shrink:0;transition:background .3s}
+.cdot.on{background:var(--green);box-shadow:0 0 6px var(--green);animation:dp 1.5s infinite}
+.cdot.err{background:var(--red);box-shadow:0 0 6px var(--red)}
+.cch{display:flex;gap:8px;margin-bottom:10px}
+.cc{flex:1;padding:8px 6px;border-radius:10px;border:1px solid var(--bdr);background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;transition:all .2s;font-size:11px;font-weight:600;color:var(--t2);touch-action:manipulation}
+.cc.on{border-color:var(--ac);background:rgba(0,212,255,.08);color:var(--ac)}
+.cc .ci{font-size:20px}
+
+/* LOG */
+.li{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--bdr2);font-size:12px}
+.lt2{color:var(--t3);flex-shrink:0;min-width:58px}
+.lm{color:var(--t1);flex:1}
+.li.ok .lm{color:var(--green)}.li.err .lm{color:var(--red)}.li.warn .lm{color:var(--org)}
+
+/* RTC */
+.rtcb{background:var(--bg);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;margin-bottom:14px}
+.rtct{font-size:34px;font-weight:800;color:var(--ac);letter-spacing:2px}
+.rtcd{font-size:12px;color:var(--t2);margin-top:4px}
+
+/* LOGIN */
+#login-screen{align-items:center;justify-content:center;padding:24px}
+.lico{width:80px;height:80px;border-radius:24px;background:linear-gradient(135deg,rgba(0,212,255,.2),rgba(0,153,204,.1));border:2px solid var(--ac);display:flex;align-items:center;justify-content:center;font-size:36px;margin:0 auto 14px;box-shadow:0 0 30px var(--glow)}
+.lcard{background:var(--card);border:1px solid var(--bdr);border-radius:var(--r);padding:26px 22px;width:100%;max-width:400px;box-shadow:var(--sh),0 0 50px var(--glow)}
+
+/* REPORT */
+.ri{background:var(--card);border:1px solid var(--bdr2);border-radius:12px;padding:14px;margin-bottom:8px;display:flex;align-items:center;gap:12px}
+
+/* E-STOP */
+#efab{position:fixed;bottom:74px;left:14px;z-index:8000;display:none;flex-direction:column;align-items:center}
+#efab.on{display:flex}
+#ebtn{width:66px;height:66px;border-radius:50%;background:linear-gradient(135deg,#ff1744,#b71c1c);border:3px solid rgba(255,23,68,.5);box-shadow:0 0 20px rgba(255,23,68,.6);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation;color:#fff;font-size:9px;font-weight:800;gap:2px;animation:ep 2s ease-in-out infinite}
+#ebtn:active{transform:scale(.88)}
+#ebtn .ei{font-size:22px}
+@keyframes ep{0%,100%{box-shadow:0 0 20px rgba(255,23,68,.6)}50%{box-shadow:0 0 35px rgba(255,23,68,.9)}}
+
+.fade{animation:fi .4s ease}
+@keyframes fi{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.tw{display:flex;align-items:center;gap:10px}
+</style>
+</head>
+<body>
+
+<div id="dim-overlay"></div>
+
+<!-- SCREENSAVER -->
+<div id="ss">
+  <div class="ss-gear">⚙️</div>
+  <div class="ss-marquee-wrap">
+    <span class="ss-marquee" id="ss-marquee-txt">النظام يعمل.. المس للعودة</span>
+  </div>
+  <div class="ss-sub" id="ss-sub-txt">🔒 الشاشة محمية — النظام يعمل</div>
+</div>
+
+<div id="wl-bar" class="hide">
+  <div class="wldot"></div>
+  <span id="wl-txt">جاري التفعيل...</span>
+</div>
+
+<div id="tc"></div>
+
+<div id="efab">
+  <div id="ebtn" onclick="triggerEStop()">
+    <span class="ei">⛔</span><span>E-STOP</span>
+  </div>
+</div>
+
+<!-- REPORT PATH MODAL -->
+<div class="mov" id="m-path">
+  <div class="mbox">
+    <div class="mtitle">📁 <span class="tr" data-k="report_path_title">مسار حفظ التقارير</span></div>
+    <div class="ig">
+      <div class="ilbl tr" data-k="report_path_input">اسم/مسار الحفظ</div>
+      <input class="ifield" type="text" id="report-path-input" placeholder="/storage/emulated/0/SCADA_Reports">
+    </div>
+    <p style="font-size:11px;color:var(--t3);line-height:1.8" class="tr" data-k="report_path_hint">
+      أدخل اسم مجلد أو مسار ليتم الحفظ فيه تلقائياً.
+    </p>
+    <div class="mbtns">
+      <button class="btn btn-o" onclick="closeM('m-path')" class="tr" data-k="cancel">إلغاء</button>
+      <button class="btn btn-p" onclick="saveReportPath()" class="tr" data-k="save">💾 حفظ</button>
+    </div>
+  </div>
+</div>
+
+<!-- USB MODAL -->
+<div class="mov" id="m-usb">
+  <div class="mbox">
+    <div class="mtitle">🔌 <span class="tr" data-k="usb_title">اكتشاف USB</span></div>
+    <p style="color:var(--t2);font-size:13px;line-height:1.8" class="tr" data-k="usb_msg">تم اكتشاف USB جديد. هل تريد التحويل إليه؟</p>
+    <div class="mbtns">
+      <button class="btn btn-o" onclick="closeM('m-usb')"><span class="tr" data-k="cancel">إلغاء</span></button>
+      <button class="btn btn-p" onclick="switchUSB()"><span class="tr" data-k="switch">تحويل</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- ESTOP MODAL -->
+<div class="mov" id="m-estop">
+  <div class="mbox">
+    <div class="mtitle" style="color:var(--red)">⚠️ <span class="tr" data-k="estop_title">إيقاف الطوارئ</span></div>
+    <p style="color:var(--t2);font-size:13px;line-height:1.8" class="tr" data-k="estop_msg">سيتم إرسال ALL_STOP فوراً لجميع الخلاطات.</p>
+    <div class="mbtns">
+      <button class="btn btn-o" onclick="closeM('m-estop')"><span class="tr" data-k="cancel">إلغاء</span></button>
+      <button class="btn btn-d" onclick="confirmEStop()"><span class="tr" data-k="confirm_stop">⛔ تأكيد</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- PASS MODAL -->
+<div class="mov" id="m-pass">
+  <div class="mbox">
+    <div class="mtitle">🔑 <span class="tr" data-k="change_pass">تغيير كلمة المرور</span></div>
+    <div class="ig"><div class="ilbl tr" data-k="old_pass">الحالية</div><input class="ifield" type="password" id="cp-old" placeholder="••••"></div>
+    <div class="ig"><div class="ilbl tr" data-k="new_pass">الجديدة</div><input class="ifield" type="password" id="cp-new" placeholder="••••"></div>
+    <div class="ig"><div class="ilbl tr" data-k="confirm_pass">تأكيد</div><input class="ifield" type="password" id="cp-cf" placeholder="••••"><div class="ierr" id="cp-err"></div></div>
+    <div class="mbtns">
+      <button class="btn btn-o" onclick="closeM('m-pass')"><span class="tr" data-k="cancel">إلغاء</span></button>
+      <button class="btn btn-p" onclick="changePass()"><span class="tr" data-k="save">💾 حفظ</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- RTC MODAL -->
+<div class="mov" id="m-rtc">
+  <div class="mbox">
+    <div class="mtitle">🕐 <span class="tr" data-k="rtc_title">ضبط ساعة المعالج</span></div>
+    <div class="rtcb"><div class="rtct" id="rtc-t">--:--:--</div><div class="rtcd tr" data-k="rtc_sub">وقت المعالج الحالي</div></div>
+    <div class="ig"><div class="ilbl tr" data-k="date">التاريخ</div><input class="ifield" type="date" id="rtc-di"></div>
+    <div class="ig"><div class="ilbl tr" data-k="time_lbl">الوقت</div><input class="ifield" type="time" id="rtc-ti"></div>
+    <div class="mbtns">
+      <button class="btn btn-o" onclick="closeM('m-rtc')"><span class="tr" data-k="cancel">إلغاء</span></button>
+      <button class="btn btn-p" onclick="syncRTC()"><span class="tr" data-k="sync">🔄 مزامنة</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- LOGIN -->
+<div class="screen active" id="login-screen">
+  <div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px">
+    <div style="text-align:center;margin-bottom:24px" class="fade">
+      <div class="lico">⚗️</div>
+      <div style="font-size:22px;font-weight:800">SCADA Pro</div>
+      <div style="font-size:11px;color:var(--t2);letter-spacing:1.5px;margin-top:4px" class="tr" data-k="system_name">نظام إدارة الخلاطات الكيميائية</div>
+    </div>
+    <div class="lcard fade">
+      <div style="font-size:17px;font-weight:700;color:var(--ac);margin-bottom:20px;text-align:center" class="tr" data-k="login_title">🔐 تسجيل الدخول</div>
+      <div class="ig">
+        <div class="ilbl tr" data-k="username">اسم المستخدم</div>
+        <input class="ifield" type="text" id="lu" value="admin" autocomplete="username">
+      </div>
+      <div class="ig">
+        <div class="ilbl tr" data-k="password">كلمة المرور</div>
+        <input class="ifield" type="password" id="lp" autocomplete="current-password" placeholder="••••">
+        <div class="ierr" id="lerr"></div>
+      </div>
+      <button class="btn btn-p" style="width:100%;margin-top:6px;font-size:15px;padding:14px" onclick="doLogin()">
+        <span class="tr" data-k="login_btn">دخول →</span>
+      </button>
+      <div style="margin-top:12px;padding:10px;background:rgba(0,212,255,.04);border:1px solid var(--bdr);border-radius:10px;text-align:center">
+        <p style="font-size:11px;color:var(--t3)" class="tr" data-k="login_hint">سيتم حفظ جميع إعداداتك تلقائياً</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="screen has-bar" id="main-screen">
+  <div id="cb-banner"></div>
+  <div class="nb">
+    <div class="nbico" onclick="showPage('home')">🏠</div>
+    <div class="nb-t" id="pg-t"></div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <div class="cdot" id="cdot"></div>
+      <div class="nbico" id="wl-ico-nb">🔒</div>
+    </div>
+  </div>
+
+  <div class="cnt">
+
+    <!-- HOME -->
+    <div class="page on" id="page-home">
+      <div class="wlc ok" id="wl-card">
+        <div style="font-size:28px" id="wl-card-ico">🔒</div>
+        <div style="flex:1">
+          <div class="wlt" id="wl-card-t"></div>
+          <div class="wld" id="wl-card-d"></div>
+        </div>
+        <button class="btn btn-sm" id="wl-btn" onclick="toggleWL()" style="background:rgba(0,230,118,.15);color:var(--green);border:1px solid rgba(0,230,118,.3)"></button>
+      </div>
+
+      <div style="background:var(--card);border:1px solid var(--bdr);border-radius:12px;padding:12px 14px;margin-bottom:12px">
+        <div style="font-size:10px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px" class="tr" data-k="conn_type">الاتصال</div>
+        <div class="cch">
+          <div class="cc on" id="ch-usb" onclick="selConn('USB')"><span class="ci">🔌</span>USB</div>
+          <div class="cc" id="ch-rs485" onclick="selConn('RS485')"><span class="ci">📡</span>RS-485</div>
+          <div class="cc" id="ch-rs232" onclick="selConn('RS232')"><span class="ci">🔗</span>RS-232</div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <div style="font-size:13px;font-weight:700" id="cs-t"></div>
+          <div id="cs-b"></div>
+        </div>
+        <button class="btn btn-p btn-sm" style="width:100%" onclick="toggleConn()">
+          <span id="cb-t"></span>
+        </button>
+      </div>
+
+      <div class="sg2">
+        <div class="sc2"><div class="sv2" style="color:var(--green)" id="s-r">0</div><div class="sl2 tr" data-k="running">تعمل</div></div>
+        <div class="sc2"><div class="sv2" style="color:var(--org)" id="s-a">0</div><div class="sl2 tr" data-k="alerts">تنبيهات</div></div>
+      </div>
+
+      <div id="mixers-wrap"></div>
+      <div style="height:90px"></div>
+    </div>
+
+    <!-- CHARTS -->
+    <div class="page" id="page-charts">
+      <div class="chb">
+        <div class="ch-header">
+          <div class="ch-title-txt">🌡 <span class="tr" data-k="chart_tmp">الحرارة</span> (°C)</div>
+          <div class="ch-live-time" id="ch-tmp-time">--:--:--</div>
+        </div>
+        <div class="ch-legend" id="leg-tmp"></div>
+        <canvas id="ch-tmp"></canvas>
+      </div>
+
+      <div class="chb">
+        <div class="ch-header">
+          <div class="ch-title-txt">💨 <span class="tr" data-k="chart_vac">الفاكيوم</span> (bar)</div>
+          <div class="ch-live-time" id="ch-vac-time">--:--:--</div>
+        </div>
+        <div class="ch-legend" id="leg-vac"></div>
+        <canvas id="ch-vac"></canvas>
+      </div>
+
+      <div class="chb">
+        <div class="ch-header">
+          <div class="ch-title-txt">⚡ <span class="tr" data-k="chart_spd">السرعة</span> (RPM)</div>
+          <div class="ch-live-time" id="ch-spd-time">--:--:--</div>
+        </div>
+        <div class="ch-legend" id="leg-spd"></div>
+        <canvas id="ch-spd"></canvas>
+      </div>
+      <div style="height:80px"></div>
+    </div>
+
+    <!-- REPORTS -->
+    <div class="page" id="page-reports">
+      <div style="background:var(--card);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:14px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+          <div style="font-size:14px;font-weight:700" class="tr" data-k="event_log">📋 سجل الأحداث</div>
+          <button class="btn btn-sm btn-g" onclick="clearLogs()"><span class="tr" data-k="clear">🗑 مسح</span></button>
+        </div>
+        <div id="log-list" style="max-height:220px;overflow-y:auto"></div>
+      </div>
+
+      <div style="font-size:11px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px" class="tr" data-k="reports">التقارير</div>
+      <div class="ri">
+        <div style="font-size:20px">📄</div>
+        <div style="flex:1">
+          <div style="font-size:13px;font-weight:600" class="tr" data-k="rep1">يناير 2025</div>
+          <div style="font-size:11px;color:var(--t3)" id="rep-path-meta"></div>
+        </div>
+        <div class="bico" onclick="expRep('pdf')">📥</div>
+      </div>
+      <button class="btn btn-p" style="width:100%;margin-top:12px" onclick="genRep()">
+        <span class="tr" data-k="new_rep">➕ تقرير جديد</span>
+      </button>
+      <div style="height:80px"></div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="page" id="page-settings">
+      <div class="sec">
+        <div class="sect tr" data-k="screen_prot">🔒 حماية الشاشة</div>
+        <div class="si" style="cursor:default">
+          <div class="sil">
+            <div class="siico" style="background:rgba(0,212,255,.1)">🔒</div>
+            <div><div class="sin" id="wls-t-set"></div><div class="sid" id="wls-d-set"></div></div>
+          </div>
+          <div class="tg on" id="wls-tg" onclick="toggleWL()"></div>
+        </div>
+        <div class="si" style="cursor:default">
+          <div class="sil">
+            <div class="siico" style="background:rgba(255,214,0,.1)">🌙</div>
+            <div><div class="sin tr" data-k="auto_sleep">التعتيم التلقائي</div><div class="sid tr" data-k="auto_sleep_desc">وقت الخمول قبل تعتيم الشاشة</div></div>
+          </div>
+          <select class="styled" id="sleep-sel" onchange="updSleep()">
+            <option value="0">Off</option>
+            <option value="1">1 min</option>
+            <option value="2">2 min</option>
+            <option value="3">3 min</option>
+            <option value="5">5 min</option>
+            <option value="10">10 min</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sect tr" data-k="reports_setting_sec">إعدادات التقارير</div>
+        <div class="si" onclick="openReportPathModal()">
+          <div class="sil">
+            <div class="siico" style="background:rgba(0,230,118,.1)">📁</div>
+            <div>
+              <div class="sin tr" data-k="report_path_title">مسار حفظ التقارير</div>
+              <div class="sid tr" data-k="report_path_desc">المجلد الافتراضي لحفظ التقارير</div>
+            </div>
+          </div>
+          <div class="sir">›</div>
+        </div>
+        <div class="path-preview" id="path-preview"></div>
+      </div>
+
+      <div class="sec">
+        <div class="sect tr" data-k="language_sec">اللغة</div>
+        <div class="si" onclick="toggleLang()">
+          <div class="sil">
+            <div class="siico" style="background:rgba(0,212,255,.1)">🌐</div>
+            <div><div class="sin tr" data-k="lang_setting">اللغة</div><div class="sid">عربي ⇄ English</div></div>
+          </div>
+          <div class="sir"><span id="lang-d">العربية (RTL)</span> ›</div>
+        </div>
+        <div class="si" onclick="openRTC()">
+          <div class="sil">
+            <div class="siico" style="background:rgba(124,77,255,.1)">🕐</div>
+            <div><div class="sin tr" data-k="proc_clock">ساعة المعالج</div><div class="sid">RTC Sync — STM32</div></div>
+          </div>
+          <div class="sir">›</div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sect tr" data-k="security">الأمان</div>
+        <div class="si" onclick="openM('m-pass')">
+          <div class="sil"><div class="siico" style="background:rgba(255,23,68,.1)">🔑</div><div><div class="sin tr" data-k="change_pass">تغيير كلمة المرور</div></div></div>
+          <div class="sir">›</div>
+        </div>
+        <div class="si" onclick="doLogout()">
+          <div class="sil"><div class="siico" style="background:rgba(255,145,0,.1)">🚪</div><div><div class="sin tr" data-k="logout">تسجيل الخروج</div></div></div>
+          <div class="sir">›</div>
+        </div>
+      </div>
+      <div style="height:80px"></div>
+    </div>
+
+  </div>
+
+  <div class="bnav">
+    <div class="ni on" id="n-home" onclick="showPage('home')"><div class="ic">🏭</div><span class="tr" data-k="nav_mixers">الخلاطات</span></div>
+    <div class="ni" id="n-charts" onclick="showPage('charts')"><div class="ic">📈</div><span class="tr" data-k="nav_charts">الرسوم</span></div>
+    <div class="ni" id="n-reports" onclick="showPage('reports')"><div class="ic">📋</div><span class="tr" data-k="nav_reports">التقارير</span></div>
+    <div class="ni" id="n-settings" onclick="showPage('settings')"><div class="ic">⚙️</div><span class="tr" data-k="nav_settings">الإعدادات</span></div>
+  </div>
+</div>
+
+<script>
+/* ───────────────── TRANSLATION ───────────────── */
+const DICT={
+  ar:{
+    usb_title:'اكتشاف USB',usb_msg:'تم اكتشاف USB جديد. هل تريد التحويل إليه؟',
+    cancel:'إلغاء',switch:'تحويل',estop_title:'إيقاف الطوارئ',
+    estop_msg:'سيتم إرسال ALL_STOP فوراً لجميع الخلاطات.',confirm_stop:'⛔ تأكيد',
+    change_pass:'تغيير كلمة المرور',old_pass:'الحالية',new_pass:'الجديدة',confirm_pass:'تأكيد',save:'💾 حفظ',
+    rtc_title:'ضبط ساعة المعالج',rtc_sub:'وقت المعالج الحالي',date:'التاريخ',time_lbl:'الوقت',sync:'🔄 مزامنة',
+    system_name:'نظام إدارة الخلاطات الكيميائية',login_title:'🔐 تسجيل الدخول',username:'اسم المستخدم',password:'كلمة المرور',
+    login_btn:'دخول →',login_hint:'سيتم حفظ جميع إعداداتك تلقائياً',
+    conn_lost:'⚠️ فقدان الاتصال بالمعالج',conn_type:'الاتصال',
+    running:'تعمل',alerts:'تنبيهات',
+    chart_tmp:'الحرارة',chart_vac:'الفاكيوم',chart_spd:'السرعة',
+    event_log:'📋 سجل الأحداث',clear:'🗑 مسح',reports:'التقارير',rep1:'يناير 2025',new_rep:'➕ تقرير جديد',
+    screen_prot:'🔒 حماية الشاشة',auto_sleep:'التعتيم التلقائي',auto_sleep_desc:'وقت الخمول قبل تعتيم الشاشة',
+    reports_setting_sec:'إعدادات التقارير',report_path_title:'مسار حفظ التقارير',report_path_desc:'المجلد الافتراضي لحفظ التقارير',
+    report_path_input:'اسم/مسار الحفظ',report_path_hint:'أدخل اسم مجلد أو مسار ليتم الحفظ فيه تلقائياً.',
+    language_sec:'اللغة',lang_setting:'اللغة',proc_clock:'ساعة المعالج',security:'الأمان',logout:'تسجيل الخروج',
+    nav_mixers:'الخلاطات',nav_charts:'الرسوم',nav_reports:'التقارير',nav_settings:'الإعدادات',
+    mode_manual:'وضع: يدوي',mode_auto:'وضع: PID تلقائي',stopped:'⛔ متوقف',running_st:'▶ يعمل',
+    sp_section:'نقاط الضبط',speed_lbl:'السرعة',temp_lbl:'الحرارة',vac_lbl:'فاكيوم',
+    act_speed:'سرعة فعلية',act_temp:'حرارة فعلية',act_vac:'فاكيوم فعلي',
+    vfd_load:'تحميل VFD',btn_start:'▶ تشغيل',btn_stop:'⏹ إيقاف',
+    motor_on:'تشغيل المحرك',motor_off:'إيقاف المحرك',
+    heat_on:'فتح الصمام',heat_off:'إغلاق الصمام',
+    vac_on:'تشغيل الصمام',vac_off:'إيقاف الصمام',
+    connected:'متصل',disconnected:'غير متصل',
+    wl_active:'🔒 الشاشة محمية',wl_inactive:'🔓 الحماية موقوفة',
+    wl_desc_on:'الشاشة لن تُغلق تلقائياً أثناء الاتصال النشط أو التشغيل اليدوي',
+    wl_desc_off:'اضغط تفعيل لحماية الشاشة',wl_btn_off:'إيقاف',wl_btn_on:'تفعيل',
+    wl_bar_txt:'🔒 الشاشة محمية — النظام نشط',
+    ss_marquee:'النظام يعمل.. المس للعودة',
+    ss_sub:'🔒 الشاشة محمية — النظام يعمل',
+    pg_home:'⚙️ لوحة التحكم',pg_charts:'📈 الرسوم البيانية',pg_reports:'📋 التقارير',pg_settings:'⚙️ الإعدادات',
+    mixer_name:['خلاط ١ — Alpha','خلاط ٢ — Beta','خلاط ٣ — Gamma'],
+    time_axis:'الوقت والتاريخ',last_update:'آخر تحديث: ',m1:'خ١',m2:'خ٢',m3:'خ٣',
+    path_saved:'✅ تم حفظ مسار التقارير',gen_saved:'✅ تم حفظ الإعدادات',manual_done:'✅ تم تنفيذ الأمر اليدوي'
+  },
+  en:{
+    usb_title:'USB Detected',usb_msg:'New USB detected. Switch to it?',
+    cancel:'Cancel',switch:'Switch',estop_title:'Emergency Stop',
+    estop_msg:'ALL_STOP will be sent immediately to all mixers.',confirm_stop:'⛔ Confirm',
+    change_pass:'Change Password',old_pass:'Current',new_pass:'New',confirm_pass:'Confirm',save:'💾 Save',
+    rtc_title:'Set Processor Clock',rtc_sub:'Current Processor Time',date:'Date',time_lbl:'Time',sync:'🔄 Sync',
+    system_name:'Chemical Mixer Control System',login_title:'🔐 Login',username:'Username',password:'Password',
+    login_btn:'Login →',login_hint:'All your settings will be saved automatically',
+    conn_lost:'⚠️ Connection Lost to Processor',conn_type:'Connection',
+    running:'Running',alerts:'Alerts',
+    chart_tmp:'Temperature',chart_vac:'Vacuum',chart_spd:'Speed',
+    event_log:'📋 Event Log',clear:'🗑 Clear',reports:'Reports',rep1:'January 2025',new_rep:'➕ New Report',
+    screen_prot:'🔒 Screen Protection',auto_sleep:'Auto Dim',auto_sleep_desc:'Idle time before dimming screen',
+    reports_setting_sec:'Report Settings',report_path_title:'Report Save Path',report_path_desc:'Default folder for reports',
+    report_path_input:'Folder / Path',report_path_hint:'Enter folder name or path for auto report saving.',
+    language_sec:'Language',lang_setting:'Language',proc_clock:'Processor Clock',security:'Security',logout:'Logout',
+    nav_mixers:'Mixers',nav_charts:'Charts',nav_reports:'Reports',nav_settings:'Settings',
+    mode_manual:'Mode: Manual',mode_auto:'Mode: Auto PID',stopped:'⛔ Stopped',running_st:'▶ Running',
+    sp_section:'Setpoints',speed_lbl:'Speed',temp_lbl:'Temp',vac_lbl:'Vacuum',
+    act_speed:'Act Speed',act_temp:'Act Temp',act_vac:'Act Vacuum',
+    vfd_load:'VFD Load',btn_start:'▶ Start',btn_stop:'⏹ Stop',
+    motor_on:'Motor ON',motor_off:'Motor OFF',
+    heat_on:'Valve OPEN',heat_off:'Valve CLOSE',
+    vac_on:'Valve ON',vac_off:'Valve OFF',
+    connected:'Connected',disconnected:'Disconnected',
+    wl_active:'🔒 Screen Protected',wl_inactive:'🔓 Protection Off',
+    wl_desc_on:'Screen stays on during active connection or manual operation',
+    wl_desc_off:'Tap activate to protect screen',wl_btn_off:'Stop',wl_btn_on:'Activate',
+    wl_bar_txt:'🔒 Screen Protected — System Active',
+    ss_marquee:'System Active.. Touch to Wake',
+    ss_sub:'🔒 Screen Protected — System Running',
+    pg_home:'⚙️ Dashboard',pg_charts:'📈 Live Charts',pg_reports:'📋 Reports',pg_settings:'⚙️ Settings',
+    mixer_name:['Mixer 1 — Alpha','Mixer 2 — Beta','Mixer 3 — Gamma'],
+    time_axis:'Time & Date',last_update:'Last: ',m1:'M1',m2:'M2',m3:'M3',
+    path_saved:'✅ Report path saved',gen_saved:'✅ Settings saved',manual_done:'✅ Manual command executed'
+  }
+};
+
+/* ───────────────── PERSISTENCE ───────────────── */
+const STORAGE_KEY='scada_pro_v2';
+function defaultState(){
+  return{
+    lang:'ar',
+    sleepMin:2,
+    wlOn:true,
+    connType:'USB',
+    conn:false,
+    reportPath:'/storage/emulated/0/SCADA_Reports',
+    pass:'1234',
+    mx:{
+      1:{run:false,mode:'manual',spd:0,tmp:25,vac:0,manual:{motor:false,heat:false,vac:false}},
+      2:{run:false,mode:'manual',spd:0,tmp:25,vac:0,manual:{motor:false,heat:false,vac:false}},
+      3:{run:false,mode:'manual',spd:0,tmp:25,vac:0,manual:{motor:false,heat:false,vac:false}}
+    }
+  };
+}
+function loadState(){
+  try{
+    const raw=localStorage.getItem(STORAGE_KEY);
+    if(!raw)return defaultState();
+    const s=JSON.parse(raw),d=defaultState();
+    return{
+      lang:s.lang||d.lang,
+      sleepMin:s.sleepMin!==undefined?s.sleepMin:d.sleepMin,
+      wlOn:s.wlOn!==undefined?s.wlOn:d.wlOn,
+      connType:s.connType||d.connType,
+      conn:false,
+      reportPath:s.reportPath||d.reportPath,
+      pass:s.pass||d.pass,
+      mx:{
+        1:{
+          run:false,
+          mode:s.mx?.[1]?.mode||'manual',
+          spd:s.mx?.[1]?.spd??0,
+          tmp:s.mx?.[1]?.tmp??25,
+          vac:s.mx?.[1]?.vac??0,
+          manual:{
+            motor:s.mx?.[1]?.manual?.motor??false,
+            heat:s.mx?.[1]?.manual?.heat??false,
+            vac:s.mx?.[1]?.manual?.vac??false
+          }
+        },
+        2:{
+          run:false,
+          mode:s.mx?.[2]?.mode||'manual',
+          spd:s.mx?.[2]?.spd??0,
+          tmp:s.mx?.[2]?.tmp??25,
+          vac:s.mx?.[2]?.vac??0,
+          manual:{
+            motor:s.mx?.[2]?.manual?.motor??false,
+            heat:s.mx?.[2]?.manual?.heat??false,
+            vac:s.mx?.[2]?.manual?.vac??false
+          }
+        },
+        3:{
+          run:false,
+          mode:s.mx?.[3]?.mode||'manual',
+          spd:s.mx?.[3]?.spd??0,
+          tmp:s.mx?.[3]?.tmp??25,
+          vac:s.mx?.[3]?.vac??0,
+          manual:{
+            motor:s.mx?.[3]?.manual?.motor??false,
+            heat:s.mx?.[3]?.manual?.heat??false,
+            vac:s.mx?.[3]?.manual?.vac??false
+          }
+        }
+      }
+    };
+  }catch(e){return defaultState();}
+}
+function saveState(){
+  try{
+    localStorage.setItem(STORAGE_KEY,JSON.stringify({
+      lang:S.lang,sleepMin:S.sleepMin,wlOn:S.wlOn,connType:S.connType,reportPath:S.reportPath,pass:S.pass,
+      mx:S.mx
+    }));
+  }catch(e){}
+}
+
+/* ───────────────── STATE ───────────────── */
+const S=loadState();
+S.wlSentinel=null;S.wlAudio=null;S.wlRaf=null;S.wlMethod='none';
+S.ssOn=false;S.idleTimer=null;S.dataInt=null;S.connTimer=null;S.kaInt=null;
+S.pT=null;S.pI=null;
+S.chartData={tmp:[],vac:[],spd:[]};S.maxPoints=40;S.logs=[];
+
+/* ───────────────── HELPERS ───────────────── */
+const $=id=>document.getElementById(id);
+const T=k=>DICT[S.lang][k]||k;
+const COLORS=['#ff9100','#7c4dff','#00d4ff'];
+
+function toast(m,t='def'){
+  const d=document.createElement('div');d.className='toast '+t;d.textContent=m;
+  $('tc').appendChild(d);setTimeout(()=>{if(d.parentNode)d.parentNode.removeChild(d)},2900);
+}
+function openM(id){$(id).classList.add('on')}
+function closeM(id){$(id).classList.remove('on')}
+function log(m,t=''){
+  const n=new Date();
+  const ts=n.toLocaleTimeString(S.lang==='ar'?'ar-EG':'en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+  S.logs.unshift({ts,m,t});if(S.logs.length>150)S.logs.pop();renderLogs();
+}
+function renderLogs(){
+  const el=$('log-list');if(!el)return;
+  el.innerHTML=S.logs.slice(0,30).map(l=>`<div class="li ${l.t}"><span class="lt2">${l.ts}</span><span class="lm">${l.m}</span></div>`).join('');
+}
+function clearLogs(){S.logs=[];renderLogs();toast(T('clear'),'ok')}
+
+/* ───────────────── TRANSLATION ───────────────── */
+function applyLang(){
+  const isAr=S.lang==='ar';
+  document.documentElement.setAttribute('lang',S.lang);
+  document.documentElement.setAttribute('dir',isAr?'rtl':'ltr');
+
+  document.querySelectorAll('.tr[data-k]').forEach(el=>{
+    const k=el.getAttribute('data-k');
+    if(DICT[S.lang][k]!==undefined) el.textContent=DICT[S.lang][k];
+  });
+
+  $('lang-d').textContent=isAr?'العربية (RTL)':'English (LTR)';
+  $('cb-banner').textContent=T('conn_lost');
+  $('wl-txt').textContent=T('wl_bar_txt');
+  $('ss-marquee-txt').textContent=T('ss_marquee');
+  $('ss-sub-txt').textContent=T('ss_sub');
+  $('report-path-input').placeholder=S.reportPath;
+  $('path-preview').textContent=S.reportPath;
+  $('rep-path-meta').textContent=S.reportPath;
+
+  const activePage=document.querySelector('.page.on')?.id.replace('page-','')||'home';
+  $('pg-t').textContent=T('pg_'+activePage);
+
+  $('lerr').textContent=T('login_err');
+
+  // select labels
+  const sl=$('sleep-sel');
+  if(sl){
+    sl.innerHTML='';
+    [['0',isAr?'إيقاف':'Off'],['1',isAr?'1 دقيقة':'1 min'],['2',isAr?'2 دقيقة':'2 min'],['3',isAr?'3 دقائق':'3 min'],['5',isAr?'5 دقائق':'5 min'],['10',isAr?'10 دقائق':'10 min']]
+      .forEach(([v,t])=>{
+        const o=document.createElement('option');o.value=v;o.textContent=t;sl.appendChild(o);
+      });
+    sl.value=S.sleepMin;
+  }
+
+  buildMixers();
+  updConn();
+  updateWLUI();
+  buildLegends();
+  saveState();
+}
+function toggleLang(){S.lang=S.lang==='ar'?'en':'ar';applyLang();toast(S.lang==='ar'?'تم: عربي (RTL)':'Switched: English (LTR)','ok');}
+
+/* ───────────────── MIXERS BUILD ───────────────── */
+const MX_ICON_CLS=['m1c','m2c','m3c'],MX_NUM=['①','②','③'],VFD_GRAD=['linear-gradient(90deg,var(--ac),var(--pur))','linear-gradient(90deg,var(--pur),var(--ac))','linear-gradient(90deg,var(--org),var(--yel))'];
+
+function buildMixers(){
+  const wrap=$('mixers-wrap');if(!wrap)return;
+  wrap.innerHTML='';
+  for(let i=1;i<=3;i++){
+    const m=S.mx[i];
+    const d=document.createElement('div');
+    d.className='mxc'+(m.run?' run':'');d.id='mc'+i;
+    d.innerHTML=`
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="mxico ${MX_ICON_CLS[i-1]}">${MX_NUM[i-1]}</div>
+          <div>
+            <div style="font-size:15px;font-weight:700">${T('mixer_name')[i-1]}</div>
+            <div style="font-size:11px;color:var(--t2)" id="m${i}ml">${m.mode==='auto'?T('mode_auto'):T('mode_manual')}</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+          <div class="bdg ${m.run?'bg':'br'}" id="m${i}st">${m.run?T('running_st'):T('stopped')}</div>
+          <div class="tw"><span style="font-size:10px;color:var(--t3)">Auto</span><div class="tg ${m.mode==='auto'?'on':''}" id="tg${i}" onclick="toggleMode(${i})"></div></div>
+        </div>
+      </div>
+
+      <div class="di-section">
+        <div class="di-sec-title">⚙️ ${T('sp_section')}</div>
+
+        <div class="di-row">
+          <div class="di-lbl" style="color:var(--pur)">${T('speed_lbl')}</div>
+          <div class="di-btn" onmousedown="stp('${i}','spd',-1)" onmouseup="etp()" ontouchstart="stp('${i}','spd',-1)" ontouchend="etp()">−</div>
+          <input class="di-input" type="number" id="di_${i}_spd" value="${m.spd}" min="0" max="3000" step="1" onchange="onSPChange(${i},'spd')">
+          <div class="di-btn" onmousedown="stp('${i}','spd',1)" onmouseup="etp()" ontouchstart="stp('${i}','spd',1)" ontouchend="etp()">+</div>
+          <div class="di-unit" style="color:var(--pur)">RPM</div>
+        </div>
+        <div class="di-err" id="se_${i}_spd"></div>
+
+        <div class="di-row" style="margin-top:6px">
+          <div class="di-lbl" style="color:var(--org)">${T('temp_lbl')}</div>
+          <div class="di-btn" onmousedown="stp('${i}','tmp',-1)" onmouseup="etp()" ontouchstart="stp('${i}','tmp',-1)" ontouchend="etp()">−</div>
+          <input class="di-input" type="number" id="di_${i}_tmp" value="${m.tmp}" min="0" max="200" step="1" onchange="onSPChange(${i},'tmp')">
+          <div class="di-btn" onmousedown="stp('${i}','tmp',1)" onmouseup="etp()" ontouchstart="stp('${i}','tmp',1)" ontouchend="etp()">+</div>
+          <div class="di-unit" style="color:var(--org)">°C</div>
+        </div>
+        <div class="di-err" id="se_${i}_tmp"></div>
+
+        <div class="di-row" style="margin-top:6px">
+          <div class="di-lbl" style="color:var(--ac)">${T('vac_lbl')}</div>
+          <div class="di-btn" onmousedown="stp('${i}','vac',-1)" onmouseup="etp()" ontouchstart="stp('${i}','vac',-1)" ontouchend="etp()">−</div>
+          <input class="di-input" type="number" id="di_${i}_vac" value="${m.vac}" min="-1" max="0" step="0.1" onchange="onSPChange(${i},'vac')">
+          <div class="di-btn" onmousedown="stp('${i}','vac',1)" onmouseup="etp()" ontouchstart="stp('${i}','vac',1)" ontouchend="etp()">+</div>
+          <div class="di-unit" style="color:var(--ac)">bar</div>
+        </div>
+        <div class="di-err" id="se_${i}_vac"></div>
+      </div>
+
+      <div class="readings-row">
+        <div class="reading-cell">
+          <div class="reading-lbl" style="color:var(--pur)">${T('act_speed')}</div>
+          <div class="reading-val" id="m${i}-spd-act" style="color:var(--pur)">--</div>
+          <div class="reading-unit">RPM</div>
+          <div class="manual-box">
+            <button class="btn btn-mini manual-btn-on ${m.manual.motor?'manual-btn-active':''}" onclick="setManual(${i},'motor',true)">${T('motor_on')}</button>
+            <button class="btn btn-mini manual-btn-off ${!m.manual.motor?'manual-btn-active':''}" onclick="setManual(${i},'motor',false)">${T('motor_off')}</button>
+          </div>
+        </div>
+        <div class="reading-cell">
+          <div class="reading-lbl" style="color:var(--org)">${T('act_temp')}</div>
+          <div class="reading-val" id="m${i}-tmp-act" style="color:var(--org)">--</div>
+          <div class="reading-unit">°C</div>
+          <div class="manual-box">
+            <button class="btn btn-mini manual-btn-on ${m.manual.heat?'manual-btn-active':''}" onclick="setManual(${i},'heat',true)">${T('heat_on')}</button>
+            <button class="btn btn-mini manual-btn-off ${!m.manual.heat?'manual-btn-active':''}" onclick="setManual(${i},'heat',false)">${T('heat_off')}</button>
+          </div>
+        </div>
+        <div class="reading-cell">
+          <div class="reading-lbl" style="color:var(--ac)">${T('act_vac')}</div>
+          <div class="reading-val" id="m${i}-vac-act" style="color:var(--ac)">--</div>
+          <div class="reading-unit">bar</div>
+          <div class="manual-box">
+            <button class="btn btn-mini manual-btn-on ${m.manual.vac?'manual-btn-active':''}" onclick="setManual(${i},'vac',true)">${T('vac_on')}</button>
+            <button class="btn btn-mini manual-btn-off ${!m.manual.vac?'manual-btn-active':''}" onclick="setManual(${i},'vac',false)">${T('vac_off')}</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pw">
+        <div class="plbl"><span>${T('vfd_load')}</span><span id="vp${i}">${Math.round((m.spd/3000)*100)}%</span></div>
+        <div class="pb"><div class="pf" id="vb${i}" style="width:${Math.round((m.spd/3000)*100)}%;background:${VFD_GRAD[i-1]}"></div></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button class="btn btn-s btn-sm" style="flex:1" onclick="ctrlMx(${i},'START')">${T('btn_start')}</button>
+        <button class="btn btn-d btn-sm" style="flex:1" onclick="ctrlMx(${i},'STOP')">${T('btn_stop')}</button>
+      </div>
+    `;
+    wrap.appendChild(d);
+  }
+}
+
+/* ───────────────── MANUAL CONTROLS ───────────────── */
+function setManual(mxId,type,val){
+  S.mx[mxId].manual[type]=val;
+  saveState();
+  buildMixers();
+  toast(T('manual_done'),'ok');
+  log(`${T('mixer_name')[mxId-1]} | ${type} = ${val?'ON':'OFF'}`,'ok');
+}
+
+/* ───────────────── DUAL INPUT ───────────────── */
+/* شرطك: نقرة واحدة = +1 أو -1 فقط للحرارة والسرعة والفاكيوم */
+function stp(mxId,type,dir){
+  etp();
+  const inp=$('di_'+mxId+'_'+type);if(!inp)return;
+
+  const row=inp.closest('.di-row');
+  if(row){
+    const btns=row.querySelectorAll('.di-btn');
+    btns.forEach(b=>{
+      if((dir>0&&b.textContent==='+')||(dir<0&&b.textContent==='−'))b.classList.add('pr');
+    });
+  }
+
+  // نقرة واحدة فقط = 1 خطوة
+  stepOnce(mxId,type,inp,dir,1);
+
+  // ضغط مطول = بعد 500ms يبدأ التكرار كل 100ms
+  S.pT=setTimeout(()=>{
+    S.pI=setInterval(()=>stepOnce(mxId,type,inp,dir,1),100); // نفس الخطوة 1
+  },500);
+}
+
+function stepOnce(mxId,type,inp,dir,amount){
+  let v=parseFloat(inp.value)||0;
+
+  if(type==='spd'){
+    v=v+(dir*1); // +1 أو -1
+    v=Math.max(0,Math.min(3000,Math.round(v)));
+    inp.value=v;
+  }else if(type==='tmp'){
+    v=v+(dir*1); // +1 أو -1
+    v=Math.max(0,Math.min(200,Math.round(v)));
+    inp.value=v;
+  }else if(type==='vac'){
+    // الفاكيوم بخطوة 0.1 فقط
+    v=Math.round((v+(dir*0.1))*10)/10;
+    v=Math.max(-1,Math.min(0,v));
+    inp.value=parseFloat(v.toFixed(1));
+  }
+
+  inp.dispatchEvent(new Event('change'));
+}
+
+function etp(){
+  clearTimeout(S.pT);clearInterval(S.pI);S.pT=S.pI=null;
+  document.querySelectorAll('.di-btn').forEach(b=>b.classList.remove('pr'));
+}
+document.addEventListener('mouseup',etp);
+document.addEventListener('touchend',etp);
+
+function onSPChange(mxId,type){
+  const inp=$('di_'+mxId+'_'+type);if(!inp)return;
+  let v=parseFloat(inp.value)||0;
+
+  if(type==='spd'){v=Math.max(0,Math.min(3000,Math.round(v)));inp.value=v;S.mx[mxId].spd=v;}
+  if(type==='tmp'){v=Math.max(0,Math.min(200,Math.round(v)));inp.value=v;S.mx[mxId].tmp=v;}
+  if(type==='vac'){v=Math.round(Math.max(-1,Math.min(0,v))*10)/10;inp.value=parseFloat(v.toFixed(1));S.mx[mxId].vac=v;}
+
+  if(type==='spd'){
+    const pct=Math.round((v/3000)*100);
+    const vb=$('vb'+mxId),vp=$('vp'+mxId);
+    if(vb)vb.style.width=pct+'%';if(vp)vp.textContent=pct+'%';
+  }
+
+  const err=$('se_'+mxId+'_'+type);
+  if(!S.conn&&err){
+    err.textContent=S.lang==='ar'?`فشل الإرسال. آخر قيمة: ${v}`:`Send failed. Last: ${v}`;
+    err.classList.add('on');
+    setTimeout(()=>err.classList.remove('on'),3500);
+  }
+
+  saveState();
+  toast(T('gen_saved'),'ok');
+}
+
+/* ───────────────── WAKELOCK ───────────────── */
+async function activateWL(){
+  if(!S.wlOn)return;
+  if('wakeLock' in navigator){
+    try{
+      S.wlSentinel=await navigator.wakeLock.request('screen');
+      S.wlSentinel.addEventListener('release',()=>{S.wlSentinel=null;});
+      S.wlMethod='api';
+    }catch(e){S.wlMethod='none';}
+  }
+  updateWLUI();startKA();
+}
+async function deactivateWL(){
+  if(S.wlSentinel){try{await S.wlSentinel.release();}catch(e){}S.wlSentinel=null;}
+  S.wlMethod='none';stopKA();updateWLUI();
+}
+async function toggleWL(){
+  S.wlOn=!S.wlOn;
+  if(S.wlOn){await activateWL();toast(T('wl_active'),'ok');}
+  else{await deactivateWL();toast(T('wl_inactive'),'warn');}
+  saveState();
+}
+function startKA(){stopKA();S.kaInt=setInterval(async()=>{if(S.wlOn&&!S.wlSentinel&&'wakeLock' in navigator){try{S.wlSentinel=await navigator.wakeLock.request('screen');S.wlMethod='api';updateWLUI();}catch(e){}}},20000);}
+function stopKA(){if(S.kaInt){clearInterval(S.kaInt);S.kaInt=null;}}
+function updateWLUI(){
+  const bar=$('wl-bar'),txt=$('wl-txt'),btn=$('wl-btn');
+  if(S.wlOn){
+    bar.className='wl-bar ok';
+    txt.textContent=T('wl_bar_txt');
+    $('wl-card-t').textContent=T('wl_active');
+    $('wl-card-d').textContent=T('wl_desc_on');
+    $('wls-t-set').textContent=T('wl_active');
+    $('wls-d-set').textContent=T('wl_desc_on');
+    btn.textContent=T('wl_btn_off');
+    $('wls-tg').classList.add('on');
+  }else{
+    bar.className='wl-bar hide';
+    $('wl-card-t').textContent=T('wl_inactive');
+    $('wl-card-d').textContent=T('wl_desc_off');
+    $('wls-t-set').textContent=T('wl_inactive');
+    $('wls-d-set').textContent=T('wl_desc_off');
+    btn.textContent=T('wl_btn_on');
+    $('wls-tg').classList.remove('on');
+  }
+}
+
+/* ───────────────── SCREENSAVER / IDLE ───────────────── */
+/* الشرط المطلوب:
+   - أثناء الاتصال النشط أو التشغيل اليدوي: keep screen on
+   - Auto sleep timeout: 1..10 min or off
+   - عند انتهاء الخمول: brightness 0.01 + طبقة سوداء + marquee
+   - الاستيقاظ: فور لمس أي جزء
+*/
+function isManualOperationActive(){
+  for(let i=1;i<=3;i++){
+    const m=S.mx[i];
+    if(m.run) return true;
+    if(m.manual.motor||m.manual.heat||m.manual.vac) return true;
+  }
+  return false;
+}
+
+function shouldKeepAwake(){
+  return S.conn || isManualOperationActive();
+}
+
+function resetIdle(){
+  clearTimeout(S.idleTimer);
+  if(S.ssOn)wakeUp();
+
+  // إذا الاتصال نشط أو يوجد تشغيل يدوي => أبقِ الشاشة نشطة
+  if(shouldKeepAwake()){
+    if(S.wlOn) activateWL();
+  }
+
+  const m=parseInt(S.sleepMin)||0;
+  if(m===0)return;
+  S.idleTimer=setTimeout(activateSS,m*60*1000);
+}
+
+function activateSS(){
+  S.ssOn=true;
+  $('ss-marquee-txt').textContent=T('ss_marquee'); // النص المتحرك المطلوب
+  $('ss-sub-txt').textContent=T('ss_sub');
+  $('ss').classList.add('on');
+  document.body.classList.add('dimmed'); // brightness 0.01
+  $('dim-overlay').classList.add('on');  // black overlay
+}
+
+function wakeUp(){
+  S.ssOn=false;
+  $('ss').classList.remove('on');
+  document.body.classList.remove('dimmed');
+  $('dim-overlay').classList.remove('on');
+  resetIdle();
+}
+
+$('ss').addEventListener('click',wakeUp);
+$('ss').addEventListener('touchstart',e=>{e.preventDefault();wakeUp();},{passive:false});
+$('dim-overlay').addEventListener('click',wakeUp);
+$('dim-overlay').addEventListener('touchstart',e=>{e.preventDefault();wakeUp();},{passive:false});
+document.addEventListener('touchstart',()=>{if(S.ssOn)wakeUp();else resetIdle();},{passive:true});
+document.addEventListener('click',()=>{if(!S.ssOn)resetIdle();});
+
+function updSleep(){
+  S.sleepMin=parseInt($('sleep-sel').value)||0;
+  saveState();resetIdle();toast(T('gen_saved'),'ok');
+}
+
+/* ───────────────── LOGIN ───────────────── */
+async function doLogin(){
+  const u=$('lu').value.trim(),p=$('lp').value;
+  if(u==='admin'&&p===S.pass){
+    $('lerr').classList.remove('on');
+    if(S.wlOn) await activateWL();
+    $('login-screen').classList.remove('active');
+    $('main-screen').classList.add('active');
+    $('efab').classList.add('on');
+    resetIdle();startSim();initCharts();
+    setTimeout(()=>openM('m-usb'),2000);
+  }else{
+    $('lerr').textContent=S.lang==='ar'?'اسم المستخدم أو كلمة المرور خاطئة':'Wrong username or password';
+    $('lerr').classList.add('on');
+  }
+}
+async function doLogout(){
+  stopSim();clearTimeout(S.idleTimer);wakeUp();
+  $('main-screen').classList.remove('active');
+  $('login-screen').classList.add('active');
+  $('efab').classList.remove('on');
+}
+function changePass(){
+  const o=$('cp-old').value,n=$('cp-new').value,c=$('cp-cf').value,e=$('cp-err');
+  if(o!==S.pass){e.textContent=S.lang==='ar'?'كلمة المرور الحالية خاطئة':'Wrong current password';e.classList.add('on');return;}
+  if(n.length<4){e.textContent=S.lang==='ar'?'أقل 4 أحرف':'Min 4 chars';e.classList.add('on');return;}
+  if(n!==c){e.textContent=S.lang==='ar'?'غير متطابقتين':'Don’t match';e.classList.add('on');return;}
+  S.pass=n;saveState();closeM('m-pass');toast(T('gen_saved'),'ok');
+}
+
+/* ───────────────── REPORT PATH ───────────────── */
+function openReportPathModal(){
+  $('report-path-input').value=S.reportPath;
+  openM('m-path');
+}
+function saveReportPath(){
+  const v=$('report-path-input').value.trim();
+  if(!v)return;
+  S.reportPath=v;
+  saveState();
+  $('path-preview').textContent=S.reportPath;
+  $('rep-path-meta').textContent=S.reportPath;
+  closeM('m-path');
+  toast(T('path_saved'),'ok');
+}
+
+/* ───────────────── NAV ───────────────── */
+function showPage(n){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
+  document.querySelectorAll('.ni').forEach(x=>x.classList.remove('on'));
+  $('page-'+n)?.classList.add('on');
+  $('n-'+n)?.classList.add('on');
+  $('pg-t').textContent=T('pg_'+n);
+  if(n==='charts')setTimeout(drawAllCharts,100);
+  if(n==='reports')renderLogs();
+  resetIdle();
+}
+
+/* ───────────────── CONNECTION ───────────────── */
+function selConn(t){
+  S.connType=t;
+  ['usb','rs485','rs232'].forEach(x=>$('ch-'+x)?.classList.remove('on'));
+  $('ch-'+{USB:'usb',RS485:'rs485',RS232:'rs232'}[t])?.classList.add('on');
+  saveState();
+}
+function toggleConn(){S.conn?dconn():doConn();}
+function doConn(){S.conn=true;updConn();saveState();resetIdle();}
+function dconn(){S.conn=false;updConn();saveState();}
+function updConn(){
+  $('cb-t').textContent=S.conn?(S.lang==='ar'?'⛓ قطع':'⛓ Disconnect'):(S.lang==='ar'?'🔗 اتصال':'🔗 Connect');
+  $('cs-t').textContent=S.conn?(S.lang==='ar'?'متصل — ':'Connected — ')+S.connType:T('disconnected');
+  $('cs-t').style.color=S.conn?'var(--green)':'var(--red)';
+  $('cdot').className='cdot '+(S.conn?'on':'err');
+  $('cs-b').innerHTML=S.conn?`<span class="bdg bg"><span class="bdot"></span>${S.connType}</span>`:`<span class="bdg br">⛔ ${T('disconnected')}</span>`;
+}
+function switchUSB(){closeM('m-usb');selConn('USB');doConn();}
+
+/* ───────────────── E-STOP ───────────────── */
+function triggerEStop(){openM('m-estop');}
+function confirmEStop(){
+  closeM('m-estop');
+  for(let i=1;i<=3;i++){S.mx[i].run=false;updMxUI(i);}
+  saveState();toast('ALL_STOP','err');
+}
+
+/* ───────────────── MIXERS ───────────────── */
+function ctrlMx(id,cmd){
+  S.mx[id].run=(cmd==='START');
+  updMxUI(id);updStats();saveState();resetIdle();
+}
+function toggleMode(id){
+  S.mx[id].mode=S.mx[id].mode==='manual'?'auto':'manual';
+  buildMixers();saveState();
+}
+function updMxUI(id){
+  const m=S.mx[id],c=$('mc'+id),s=$('m'+id+'st');
+  if(!s||!c)return;
+  if(m.run){s.className='bdg bg';s.textContent=T('running_st');c.classList.add('run');}
+  else{s.className='bdg br';s.textContent=T('stopped');c.classList.remove('run');}
+}
+function updStats(){
+  let r=0;for(let i=1;i<=3;i++)if(S.mx[i].run)r++;
+  $('s-r').textContent=r;$('s-a').textContent=0;
+}
+setInterval(updStats,2000);
+
+/* ───────────────── SIMULATION ───────────────── */
+function startSim(){stopSim();S.dataInt=setInterval(simTick,2000);}
+function stopSim(){if(S.dataInt){clearInterval(S.dataInt);S.dataInt=null;}}
+function simTick(){
+  const now=new Date();
+  const pt={tmp:{t:now},vac:{t:now},spd:{t:now}};
+  for(let i=1;i<=3;i++){
+    const m=S.mx[i];
+    let ta=0,va=0,sa=0;
+    if(m.run||m.manual.motor||m.manual.heat||m.manual.vac){
+      ta=parseFloat((m.tmp+(Math.random()*2-1)).toFixed(1));
+      va=parseFloat((m.vac+(Math.random()*0.05-0.025)).toFixed(2));
+      va=Math.max(-1,Math.min(0,va));
+      sa=Math.round(m.spd+(Math.random()*20-10));
+      sa=Math.max(0,Math.min(3000,sa));
+    }
+    pt.tmp['m'+i]=ta;pt.vac['m'+i]=va;pt.spd['m'+i]=sa;
+    const sv=(id,v)=>{const el=$(id);if(el)el.textContent=v;};
+    sv('m'+i+'-spd-act',m.run||m.manual.motor?sa:'--');
+    sv('m'+i+'-tmp-act',m.run||m.manual.heat?ta:'--');
+    sv('m'+i+'-vac-act',m.run||m.manual.vac?va:'--');
+    if(m.run||m.manual.motor){
+      const pct=Math.round((sa/3000)*100);
+      const vb=$('vb'+i),vp=$('vp'+i);
+      if(vb)vb.style.width=pct+'%';if(vp)vp.textContent=pct+'%';
+    }
+  }
+  S.chartData.tmp.push(pt.tmp);S.chartData.vac.push(pt.vac);S.chartData.spd.push(pt.spd);
+  if(S.chartData.tmp.length>S.maxPoints)S.chartData.tmp.shift();
+  if(S.chartData.vac.length>S.maxPoints)S.chartData.vac.shift();
+  if(S.chartData.spd.length>S.maxPoints)S.chartData.spd.shift();
+  if($('page-charts')?.classList.contains('on'))drawAllCharts();
+}
+
+/* ───────────────── CHARTS ───────────────── */
+function initCharts(){
+  ['ch-tmp','ch-vac','ch-spd'].forEach(id=>{
+    const c=$(id);if(!c)return;
+    c.width=c.parentElement.offsetWidth-28||300;c.height=200;
+  });
+  buildLegends();
+}
+function buildLegends(){
+  [['tmp','chart_tmp'],['vac','chart_vac'],['spd','chart_spd']].forEach(([id])=>{
+    const el=$('leg-'+id);if(!el)return;
+    const names=[T('m1'),T('m2'),T('m3')];
+    el.innerHTML=names.map((n,i)=>`<div class="ch-legend-item"><div class="ch-legend-dot" style="background:${COLORS[i]}"></div><span style="color:${COLORS[i]}">${n}</span></div>`).join('');
+  });
+}
+function drawAllCharts(){
+  const now=new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+  $('ch-tmp-time').textContent=T('last_update')+now;
+  $('ch-vac-time').textContent=T('last_update')+now;
+  $('ch-spd-time').textContent=T('last_update')+now;
+  drawOneChart('ch-tmp',S.chartData.tmp,T('chart_tmp')+' (°C)',0,200,'°C');
+  drawOneChart('ch-vac',S.chartData.vac,T('chart_vac')+' (bar)',-1,0,'bar');
+  drawOneChart('ch-spd',S.chartData.spd,T('chart_spd')+' (RPM)',0,3000,'RPM');
+}
+function drawOneChart(canvasId,data,yLabel,yMin,yMax,unit){
+  const canvas=$(canvasId);if(!canvas)return;
+  const ctx=canvas.getContext('2d');
+  const W=canvas.width,H=canvas.height;
+  const PAD={top:24,right:16,bottom:58,left:58};
+  const CW=W-PAD.left-PAD.right,CH=H-PAD.top-PAD.bottom;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#0a0e1a';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(255,255,255,0.018)';ctx.fillRect(PAD.left,PAD.top,CW,CH);
+
+  // Y axis/grid
+  const ySteps=5;
+  for(let i=0;i<=ySteps;i++){
+    const v=yMin+(yMax-yMin)*(i/ySteps),y=PAD.top+CH-((i/ySteps)*CH);
+    ctx.strokeStyle='rgba(255,255,255,0.08)';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(PAD.left,y);ctx.lineTo(PAD.left+CW,y);ctx.stroke();ctx.setLineDash([]);
+    ctx.strokeStyle='rgba(170,187,204,.5)';ctx.beginPath();ctx.moveTo(PAD.left-4,y);ctx.lineTo(PAD.left,y);ctx.stroke();
+    ctx.fillStyle='#cfe5ff';ctx.font='bold 10px Arial';ctx.textAlign='right';
+    ctx.fillText(parseFloat(v.toFixed(1)),PAD.left-7,y+4);
+  }
+  ctx.strokeStyle='rgba(170,187,204,.5)';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(PAD.left,PAD.top);ctx.lineTo(PAD.left,PAD.top+CH);ctx.stroke();
+  ctx.fillStyle='rgba(170,187,204,.8)';
+  ctx.beginPath();ctx.moveTo(PAD.left,PAD.top-2);ctx.lineTo(PAD.left-5,PAD.top+10);ctx.lineTo(PAD.left+5,PAD.top+10);ctx.closePath();ctx.fill();
+  ctx.save();ctx.translate(15,PAD.top+CH/2);ctx.rotate(-Math.PI/2);ctx.fillStyle='#ffffff';ctx.font='bold 11px Arial';ctx.textAlign='center';ctx.fillText(yLabel,0,0);ctx.restore();
+
+  // X axis
+  ctx.strokeStyle='rgba(170,187,204,.5)';ctx.beginPath();ctx.moveTo(PAD.left,PAD.top+CH);ctx.lineTo(PAD.left+CW+4,PAD.top+CH);ctx.stroke();
+  ctx.fillStyle='rgba(170,187,204,.8)';
+  ctx.beginPath();ctx.moveTo(PAD.left+CW+8,PAD.top+CH);ctx.lineTo(PAD.left+CW-2,PAD.top+CH-5);ctx.lineTo(PAD.left+CW-2,PAD.top+CH+5);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#ffffff';ctx.font='bold 10px Arial';ctx.textAlign='center';ctx.fillText(T('time_axis'),PAD.left+CW/2,H-4);
+
+  if(data.length<2){
+    ctx.fillStyle='rgba(255,255,255,.25)';ctx.font='13px Arial';ctx.textAlign='center';
+    ctx.fillText(S.lang==='ar'?'شغّل الخلاطات لعرض البيانات':'Start mixers to see data',PAD.left+CW/2,PAD.top+CH/2);
+    return;
+  }
+
+  const step=Math.max(1,Math.floor(data.length/5));
+  for(let i=0;i<data.length;i+=step){
+    const d=data[i];if(!d?.t)continue;
+    const dt=new Date(d.t),x=PAD.left+(i/(data.length-1))*CW,y=PAD.top+CH;
+    ctx.strokeStyle='rgba(170,187,204,.35)';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+4);ctx.stroke();
+    const ts=dt.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+    const ds=dt.toLocaleDateString('en-GB',{day:'2-digit',month:'2-digit'});
+    ctx.fillStyle='#ffffff';ctx.font='bold 9px Arial';ctx.textAlign='center';ctx.fillText(ts,x,y+15);
+    ctx.fillStyle='#8aa6c9';ctx.font='8px Arial';ctx.fillText(ds,x,y+26);
+  }
+
+  const yRange=yMax-yMin||1;
+  for(let s=0;s<3;s++){
+    const key='m'+(s+1);
+    ctx.beginPath();
+    ctx.strokeStyle=COLORS[s];ctx.lineWidth=2.5;ctx.shadowColor=COLORS[s];ctx.shadowBlur=5;
+    data.forEach((d,i)=>{
+      const v=d[key];const x=PAD.left+(i/(data.length-1))*CW;const y=PAD.top+CH-(((v-yMin)/yRange)*CH);
+      if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    });
+    ctx.stroke();ctx.shadowBlur=0;
+    const lv=data[data.length-1][key],ex=PAD.left+CW,ey=PAD.top+CH-(((lv-yMin)/yRange)*CH);
+    ctx.beginPath();ctx.arc(ex,ey,5,0,Math.PI*2);ctx.fillStyle=COLORS[s];ctx.fill();
+    ctx.strokeStyle='#0a0e1a';ctx.lineWidth=1.5;ctx.stroke();
+    ctx.fillStyle=COLORS[s];ctx.font='bold 11px Arial';ctx.textAlign='right';ctx.fillText(parseFloat(lv).toFixed(1)+unit,ex-8,ey-8);
+  }
+}
+setInterval(()=>{if($('page-charts')?.classList.contains('on'))drawAllCharts();},2000);
+
+/* ───────────────── RTC ───────────────── */
+function openRTC(){
+  const n=new Date();
+  $('rtc-t').textContent=n.toLocaleTimeString('en-US',{hour12:false});
+  $('rtc-di').value=n.toISOString().split('T')[0];
+  $('rtc-ti').value=n.toTimeString().slice(0,5);
+  openM('m-rtc');
+}
+function syncRTC(){closeM('m-rtc');toast('RTC Sync','ok');}
+
+/* ───────────────── REPORTS ───────────────── */
+function expRep(t){toast('📥 '+t.toUpperCase()+'...');}
+function genRep(){toast((S.lang==='ar'?'سيتم الحفظ في: ':'Will save to: ')+S.reportPath,'ok');}
+
+/* ───────────────── INIT ───────────────── */
+function init(){
+  applyLang();
+  $('sleep-sel').value=S.sleepMin;
+  selConn(S.connType);
+  buildMixers();
+  updConn();
+  updateWLUI();
+  $('path-preview').textContent=S.reportPath;
+  $('rep-path-meta').textContent=S.reportPath;
+  log('🚀 SCADA Pro — Ready','ok');
+}
+init();
+
+let lt=0;
+document.addEventListener('touchend',e=>{const now=Date.now();if(now-lt<300)e.preventDefault();lt=now;},{passive:false});
+window.addEventListener('resize',()=>{if($('page-charts')?.classList.contains('on')){initCharts();drawAllCharts();}});
+</script>
+</body>
+</html>
